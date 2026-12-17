@@ -143,6 +143,8 @@ export function assess(evidence: Evidence, options: AssessOptions = {}): Claim {
   const dated = datedBy(evidence, asOf);
   const setAside = evidence.checks.length - dated.checks.length;
   const scopes = options.scopes ?? dated.scopes;
+  const examined = new Set(dated.scopes);
+  const unexamined = scopes.filter((scope) => !examined.has(scope));
 
   const results = criteriaFor(level).map((criterion) =>
     assessCriterion(criterion, dated, scopes, asOf, staleAfterDays, build),
@@ -197,6 +199,15 @@ export function assess(evidence: Evidence, options: AssessOptions = {}): Claim {
   } else {
     status = "partially-conformant";
     reasons.push(`${failed.length} criteria are not satisfied across the covered scopes`);
+  }
+
+  // Reported per criterion, a scope the evidence never mentions reads as a
+  // criterion-shaped gap in the audit, repeated once per criterion — when what
+  // happened is that one name matched nothing at all.
+  if (unexamined.length > 0) {
+    reasons.push(
+      `${unexamined.length} of the scopes asked about appear in no check at all (${unexamined.join(", ")}): a mistyped name, or a page nobody opened`,
+    );
   }
 
   if (partlyCovered.length > 0) {

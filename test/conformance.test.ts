@@ -182,6 +182,63 @@ test("a claim as of a date rests only on the checks dated by then", () => {
   assert.ok(!september.reasons.some((reason) => /set aside/.test(reason)));
 });
 
+// Reported only per criterion, a page the evidence never mentions reads as a
+// coverage gap repeated once per criterion, when what happened is that one name
+// matched nothing at all.
+test("a claimed scope that no check mentions is named in the reasons", () => {
+  const claim = assess(fullPass(), { asOf, scopes: ["home", "accunt"] });
+
+  assert.equal(claim.status, "incomplete");
+  assert.match(
+    claim.reasons.join(" "),
+    /1 of the scopes asked about appear in no check at all \(accunt\)/,
+  );
+});
+
+test("several such scopes are named in the order they were asked about", () => {
+  const claim = assess(fullPass(), { asOf, scopes: ["checkout", "home", "account"] });
+
+  assert.match(
+    claim.reasons.join(" "),
+    /2 of the scopes asked about appear in no check at all \(checkout, account\)/,
+  );
+});
+
+test("scopes the evidence covers are not reported as unexamined", () => {
+  const evidence = fullPass("home");
+  for (const criterion of criteriaFor("AA")) {
+    evidence.add(check({ criterion: criterion.id, scope: "checkout" }));
+  }
+
+  for (const claim of [
+    assess(evidence, { asOf }),
+    assess(evidence, { asOf, scopes: ["checkout", "home"] }),
+  ]) {
+    assert.equal(claim.status, "conformant");
+    assert.ok(!claim.reasons.some((reason) => /no check at all/.test(reason)));
+  }
+});
+
+// The claim rests on the evidence as it stood on asOf, so a page whose audit is
+// dated next month is as unexamined as one nobody ever opened.
+test("a scope whose only checks come later is unexamined as of that date", () => {
+  const evidence = fullPass("home");
+  for (const criterion of criteriaFor("AA")) {
+    evidence.add(check({ criterion: criterion.id, scope: "account", checkedAt: "2026-09-01" }));
+  }
+
+  assert.match(
+    assess(evidence, { asOf, scopes: ["home", "account"] }).reasons.join(" "),
+    /no check at all \(account\)/,
+  );
+  assert.ok(
+    !assess(evidence, {
+      asOf: new Date("2026-09-15T00:00:00Z"),
+      scopes: ["home", "account"],
+    }).reasons.some((reason) => /no check at all/.test(reason)),
+  );
+});
+
 test("evidence that has aged out is reported without silently voiding the claim", () => {
   const claim = assess(fullPass("home", "2024-01-01"), { asOf, staleAfterDays: 365 });
   assert.equal(claim.status, "conformant");
