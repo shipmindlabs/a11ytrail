@@ -87,6 +87,35 @@ test("a scope the claim covers and nobody opened is a gap, not an omission", () 
   assert.throws(() => statement(claim, decided, asOf), UnsupportedClaim);
 });
 
+// A page named twice is one page. Taken as given it would be assessed twice,
+// counted twice among the gaps, and declared twice in the published statement,
+// which reads as a wider examination than anybody made.
+test("a scope listed twice is covered once, where it was first named", () => {
+  const gap = assess(passing(["home"]), { asOf, scopes: ["home", "account", "home"] });
+
+  assert.deepEqual(gap.scopes, ["home", "account"]);
+  assert.deepEqual(gap.unevaluated[0].unevaluatedScopes, ["account"]);
+  assert.match(
+    gap.reasons.join(" "),
+    /1 of the scopes asked about appear in no check at all \(account\)/,
+  );
+
+  const s = statement(assess(passing(["home"]), { asOf, scopes: ["home", "home"] }), decided, asOf);
+
+  assert.deepEqual(s.coverage, ["home"]);
+  assert.ok(toMarkdown(s).includes("This status is based on an examination of: home."));
+});
+
+// An empty list of scopes says nothing was examined, which is a claim. A blank
+// name inside the list says nothing at all.
+test("a scope with no name is refused rather than assessed as a page", () => {
+  const evidence = passing(["home"]);
+
+  assert.throws(() => assess(evidence, { asOf, scopes: ["home", "   "] }), InvalidAssessment);
+  assert.throws(() => assess(evidence, { asOf, scopes: [""] }), /a scope with no name/);
+  assert.equal(assess(evidence, { asOf, scopes: [] }).status, "incomplete");
+});
+
 test("a claim asked to cover no scope at all supports nothing", () => {
   const evidence = passing(["home"]);
   assert.ok(evidence.checks.length > 0);

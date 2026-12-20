@@ -110,7 +110,11 @@ export type Claim = {
 
 export type AssessOptions = {
   readonly level?: Level;
-  /** Scopes the claim covers. Defaults to every scope in the evidence. */
+  /**
+   * Scopes the claim covers. Defaults to every scope in the evidence. A name
+   * given twice covers the same part of the service twice, so it is counted
+   * once, where it was first named.
+   */
   readonly scopes?: readonly string[];
   /** Evidence older than this many days is stale. Defaults to 365. */
   readonly staleAfterDays?: number;
@@ -142,7 +146,7 @@ export function assess(evidence: Evidence, options: AssessOptions = {}): Claim {
 
   const dated = datedBy(evidence, asOf);
   const setAside = evidence.checks.length - dated.checks.length;
-  const scopes = options.scopes ?? dated.scopes;
+  const scopes = options.scopes === undefined ? dated.scopes : coveredScopes(options.scopes);
   const examined = new Set(dated.scopes);
   const unexamined = scopes.filter((scope) => !examined.has(scope));
 
@@ -277,6 +281,25 @@ export function assess(evidence: Evidence, options: AssessOptions = {}): Claim {
     overclaimed,
     reasons,
   };
+}
+
+/**
+ * The scopes a claim is narrowed to, as the caller asked for them.
+ *
+ * A name given twice is one part of the service, so it is kept once and in the
+ * position it was first named: left as given it would be assessed twice,
+ * counted twice among the gaps, and declared twice in the published statement,
+ * which reads as a wider examination than was made.
+ */
+function coveredScopes(scopes: readonly string[]): readonly string[] {
+  for (const scope of scopes) {
+    if (!scope.trim()) {
+      throw new InvalidAssessment(
+        "the claim is asked to cover a scope with no name: name the part of the service, or pass no scopes at all to say nothing has been examined",
+      );
+    }
+  }
+  return [...new Set(scopes)];
 }
 
 /**
